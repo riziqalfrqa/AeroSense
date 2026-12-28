@@ -7,10 +7,10 @@ AeroSense membantu pengguna mengenali fenomena cuaca dari sebuah foto. Beberapa 
 ## Menggunakan aplikasi
 
 1. Buka demo, lalu pilih atau seret foto JPG, PNG, atau WebP hingga 10 MB.
-2. Pilih model dan tekan **Analisis foto**. Saat pertama dipakai, browser mengunduh runtime dan model.
+2. Pilih model dan tekan **Analisis foto**. Pada demo GitHub Pages, browser mengunduh runtime dan model saat pertama dipakai.
 3. Periksa tiga skor tertinggi. Ganti model untuk membandingkan prediksi pada foto yang sama.
 
-Inferensi berjalan di perangkat melalui ONNX Runtime Web. Foto tetap di browser. Skor softmax bersifat relatif terhadap 11 kelas. Foto di luar cakupan, seperti langit cerah tanpa fenomena yang terdaftar, tetap akan mendapat prediksi. Aplikasi mengklasifikasikan tampilan foto dan tidak mengukur kondisi atmosfer atau meramalkan cuaca.
+Aplikasi lokal memakai Flask dan ONNX Runtime CPU. Saat pengguna menekan tombol analisis, Flask memproses foto di memori. Demo GitHub Pages memakai ONNX Runtime Web sehingga foto tetap di browser. Skor softmax bersifat relatif terhadap 11 kelas. Foto di luar cakupan, seperti langit cerah tanpa fenomena yang terdaftar, tetap akan mendapat prediksi. Aplikasi mengklasifikasikan tampilan foto dan tidak mengukur kondisi atmosfer atau meramalkan cuaca.
 
 ## Dataset dan persiapan
 
@@ -63,26 +63,29 @@ Baris menunjukkan label sebenarnya, kolom menunjukkan prediksi. Angka di diagona
 
 Pemeriksaan duplikat hanya mendeteksi berkas identik. Foto mirip atau hasil penyuntingan dapat tersebar di beberapa bagian. Hasil ini berlaku pada pembagian tersebut. Pengujian dengan kamera, lokasi dan pencahayaan baru diperlukan untuk menilai generalisasi lebih lanjut.
 
-## Menjalankan web secara lokal
+## Menjalankan Flask tanpa PyTorch
 
-Gunakan Python 3.11, Git dan browser modern yang mendukung WebAssembly. Dari terminal jalankan perintah berikut.
+Gunakan Python 3.11 dan Git. Dari terminal jalankan perintah berikut.
 
 ```bash
 git clone https://github.com/riziqalfrqa/AeroSense.git
 cd AeroSense
-python3 -m http.server 8000 --directory docs
+python3 -m venv .venv-web
+source .venv-web/bin/activate
+python -m pip install -r requirements.txt
+python app.py
 ```
 
-Buka [localhost port 8000](http://localhost:8000). Model ONNX sudah disertakan. Koneksi internet diperlukan untuk memuat ONNX Runtime Web dari jsDelivr dan gambar latar dari Unsplash. GitHub Pages menyajikan folder `docs/` pada cabang `main`.
+Buka [AeroSense lokal](http://127.0.0.1:5050/). Flask menerima foto hingga 10 MB dan 32 megapiksel melalui `POST /api/predict/<nama_model>`. Kedua model ONNX sudah disertakan. Aplikasi dapat melakukan prediksi tanpa mengunduh bobot tambahan. Gambar latar berasal dari Unsplash. GitHub Pages menyajikan folder `docs/` pada cabang `main`.
 
-## Mengulang eksperimen
+## Mengulang eksperimen dengan PyTorch (opsional)
 
 Gunakan [notebook Colab](notebooks/AeroSense.ipynb) dengan runtime GPU atau jalankan dari direktori proyek di macOS/Linux. Eksperimen yang dilaporkan memakai Python 3.11 dan GPU Apple M1 melalui MPS. Skrip juga mendukung CUDA dan CPU.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-train.txt
 mkdir -p data
 curl -fL https://api.kaggle.com/v1/datasets/download/jehanbhathena/weather-dataset -o data/weather.zip
 unzip -oq data/weather.zip -d data
@@ -97,7 +100,8 @@ Jika mengunduh manual, ekstrak arsip hingga berkas berada di `data/dataset/<kela
 | Lokasi | Isi |
 |---|---|
 | `notebooks/AeroSense.ipynb` | Eksplorasi kelas, pelatihan, evaluasi, dan unduhan hasil di Colab |
-| `train.py`, `requirements.txt` | Persiapan data, pelatihan, ekspor ONNX, uji kesetaraan logit, dan dependensi |
+| `app.py`, `requirements.txt` | Server Flask, inferensi ONNX dan dependensi web |
+| `train.py`, `requirements-train.txt` | Persiapan data, pelatihan, ekspor ONNX, uji kesetaraan logit, dan dependensi |
 | `plot.py`, `results/` | Grafik, pembagian data, riwayat, dan hasil evaluasi |
 | `docs/` | HTML, CSS dan JavaScript aplikasi |
 | `docs/models/` | Dua model ONNX dan metadata kelas serta metrik |

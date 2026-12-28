@@ -39,7 +39,9 @@ async function init() {
 function reset() {
   result.replaceChildren();
   run.disabled = !photoURL || model.disabled;
-  statusText.textContent = "Foto diproses di perangkatmu. Model diunduh saat pertama digunakan.";
+  statusText.textContent = metadata.backend === "flask"
+    ? "Saat dianalisis, foto dikirim ke server Flask dan diproses tanpa disimpan."
+    : "Foto diproses di perangkatmu. Model diunduh saat pertama digunakan.";
 }
 
 async function selectPhoto(file) {
@@ -134,6 +136,21 @@ run.onclick = async () => {
   result.replaceChildren();
   statusText.textContent = "Menyiapkan model…";
   try {
+    if (metadata.backend === "flask") {
+      statusText.textContent = "Menganalisis foto dengan Flask…";
+      const photo = await fetch(photoURL);
+      const response = await fetch("api/predict/" + model.value, {
+        method: "POST",
+        body: await photo.blob()
+      });
+      const output = await response.json();
+      if (!response.ok) {
+        statusText.textContent = output.error;
+        return;
+      }
+      showScores(output.logits);
+      return;
+    }
     const session = await sessionFor(model.value);
     statusText.textContent = "Menganalisis foto…";
     const output = await session.run({image: tensor()});
