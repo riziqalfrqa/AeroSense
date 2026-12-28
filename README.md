@@ -40,24 +40,39 @@ Pembagian acak terstratifikasi sekitar 70/15/15 menggunakan seed 42. Kedua model
 - [MobileNetV3 Small](https://arxiv.org/abs/1905.02244) menggunakan blok residual terbalik dan konvolusi depthwise untuk menekan biaya komputasi. Setelah global average pooling, tiap gambar diwakili 576 fitur.
 - [EfficientNet-B0](https://arxiv.org/abs/1905.11946) memakai blok MBConv dengan pembobotan kanal dan menghasilkan 1.280 fitur setelah pooling.
 
-Bobot ImageNet dari Keras Applications dibekukan dalam mode evaluasi. Fitur diekstraksi sekali per foto agar pelatihan ringan. Kepala klasifikasi baru terdiri dari BatchNormalization, dropout 0,35 dan Dense dengan 11 logit. Hanya data latih yang memperbarui parameter dan statistik BatchNorm. Eksperimen menggunakan AdamW (learning rate 0,002, weight decay 0,01), SparseCategoricalCrossentropy dari logit, batch 128 dan 25 epoch tanpa augmentasi.
+Kedua model memakai bobot ImageNet yang dibekukan. Kepala klasifikasi terdiri dari BatchNormalization, dropout 0,5 dan Dense dengan 11 logit. Hanya kepala klasifikasi yang dilatih.
 
-Karena jumlah foto rime sekitar lima kali jumlah foto rainbow, pemilihan epoch dan model mengutamakan F1 makro validasi. Setiap kelas punya bobot setara. Data uji dipakai setelah pemilihan checkpoint untuk mengukur kinerja tiap model.
+### Augmentasi dan penghentian dini
+
+Keras membuat dua variasi untuk masing-masing dari 4.671 foto latih dengan pembalikan horizontal acak, rotasi hingga ±9° dan zoom hingga ±10%. Kedua model menerima 14.013 contoh latih yang sama. Variasi dibuat sekali sebelum ekstraksi fitur. Validasi dan pengujian hanya menggunakan foto asli.
+
+Pelatihan memakai AdamW (learning rate awal 0,0005, weight decay 0,01), SparseCategoricalCrossentropy dari logit, batch 128 dan batas 30 epoch. ReduceLROnPlateau menurunkan learning rate menjadi separuh setelah dua epoch tanpa perbaikan yang cukup. EarlyStopping memulihkan bobot dengan loss validasi terendah setelah empat epoch berturut-turut tanpa penurunan atau saat batas epoch tercapai.
+
+Grafik mengukur kinerja pada foto latih asli dan foto validasi dengan dropout dinonaktifkan. Garis putus-putus menandai epoch terpilih. F1 makro memberi setiap kelas bobot setara saat membandingkan dua model pada checkpoint yang dipilih. Data uji dipakai setelah pemilihan bobot.
 
 ## Hasil dan analisis
 
 Eksperimen dijalankan di Google Colab menggunakan GPU T4, TensorFlow 2.22.0 dan Keras 3.15.1. Presisi, recall dan F1 dihitung dengan rata-rata makro.
 
-| Model | Epoch pilihan | F1 validasi | Akurasi uji | Presisi | Recall | F1 uji | Ukuran Keras |
+| Model | Epoch pilihan / selesai | F1 validasi | Akurasi uji | Presisi | Recall | F1 uji | Ukuran Keras |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| MobileNetV3 Small | 24 | 85,72% | 87,81% | 89,13% | 88,34% | 88,65% | 4,44 MB |
-| EfficientNet-B0 | 25 | 87,77% | 85,81% | 86,91% | 87,13% | 86,93% | 17,27 MB |
+| MobileNetV3 Small | 22 / 26 | 85,22% | 86,71% | 88,00% | 87,51% | 87,70% | 4,44 MB |
+| EfficientNet-B0 | 12 / 16 | 86,95% | 86,21% | 87,12% | 86,64% | 86,84% | 17,27 MB |
 
-**EfficientNet-B0** meraih F1 validasi tertinggi. Pada 1.001 foto uji, **MobileNetV3 Small** mengenali 879 foto dengan benar, sedangkan EfficientNet-B0 mengenali 859 foto. MobileNetV3 Small juga lebih ringan. Perbedaan peringkat antara validasi dan uji menunjukkan bahwa hasil dapat berubah menurut sampel. Pemilihan model tetap memakai validasi agar data uji berfungsi sebagai evaluasi independen.
+EfficientNet-B0 unggul pada F1 makro validasi. Pada 1.001 foto uji, MobileNetV3 Small mengenali 868 foto dengan benar dan EfficientNet-B0 mengenali 863. Kedua model sering tertukar antara glaze dan rime. MobileNetV3 Small salah mengklasifikasikan 12 foto glaze sebagai rime dan 13 foto rime sebagai glaze. Pada EfficientNet-B0 jumlahnya masing-masing 13 dan 12 foto.
 
-MobileNetV3 Small mengenali 152 dari 171 foto rime, sedangkan EfficientNet-B0 mengenali 138. Sebaliknya, EfficientNet-B0 mengenali 83 dari 85 foto hail, empat lebih banyak daripada MobileNetV3 Small. Kesalahan yang sering terjadi adalah rime diprediksi sebagai glaze (15 kasus pada EfficientNet-B0 dan 9 pada MobileNetV3 Small). Keduanya dapat terlihat seperti lapisan es yang menutupi benda.
+### Perbandingan dengan eksperimen pertama
 
-Pada epoch 25, akurasi latih EfficientNet-B0 mencapai 98,69% sementara akurasi validasi 86,91%. Selisih ini menunjukkan gejala overfitting. Pengujian lanjutan dapat membandingkan augmentasi pada data latih dan beberapa seed.
+Kedua eksperimen menggunakan pembagian foto yang identik. [Eksperimen awal](https://github.com/riziqalfrqa/AeroSense/tree/6f36fae/results) memakai dropout 0,35, learning rate 0,002 dan 25 epoch tanpa augmentasi. Bobot dipilih berdasarkan F1 validasi tertinggi. Tabel berikut membandingkan bobot yang dipakai oleh aplikasi pada masing-masing eksperimen. Selisih dihitung dari akurasi latih dikurangi akurasi validasi dalam poin persentase.
+
+| Model | Selisih akurasi awal → baru | Loss validasi awal → baru | Akurasi uji awal → baru | F1 makro uji awal → baru |
+|---|---:|---:|---:|---:|
+| MobileNetV3 Small | 9,84 → 7,91 | 0,4611 → 0,4359 | 87,81% → 86,71% | 88,65% → 87,70% |
+| EfficientNet-B0 | 11,78 → 9,15 | 0,5197 → 0,4266 | 85,81% → 86,21% | 86,93% → 86,84% |
+
+Selisih akurasi mengecil pada kedua model, tetapi gejala overfitting masih terlihat. MobileNetV3 Small melakukan 11 kesalahan tambahan dan EfficientNet-B0 melakukan 4 kesalahan lebih sedikit. F1 makro uji turun pada keduanya. Karena beberapa pengaturan berubah sekaligus, hasil ini mencerminkan pengaruh gabungan seluruh perubahan.
+
+Loss validasi minimum sepanjang eksperimen awal adalah 0,4446 untuk MobileNetV3 Small dan 0,4119 untuk EfficientNet-B0. Jadi hanya MobileNetV3 Small yang memperbaiki nilai minimum tersebut. Model awal EfficientNet-B0 mencapai minimum pada epoch 8, sedangkan bobot untuk aplikasi saat itu dipilih pada epoch 25 berdasarkan F1.
 
 ![Akurasi dan loss per epoch](results/training.png)
 
@@ -86,7 +101,7 @@ Buka [AeroSense lokal](http://127.0.0.1:5050/). Flask menerima JPG, PNG dan WebP
 
 1. Buka [notebook AeroSense](https://colab.research.google.com/github/riziqalfrqa/AeroSense/blob/main/notebooks/AeroSense.ipynb) dan pilih runtime GPU T4 jika tersedia.
 2. Pilih **Runtime → Jalankan semua**. Notebook mengunduh dataset Kaggle, memeriksa duplikat, melatih kedua model, memuat ulang hasil simpan, dan menghasilkan grafik evaluasi.
-3. Ekstrak `AeroSense-Keras.zip` di direktori proyek untuk mengganti folder `models/` dan `results/` dengan hasil satu eksperimen yang sama. Mulai ulang Flask agar model baru dimuat.
+3. Ekstrak `AeroSense-Augmented.zip` di direktori proyek untuk mengganti folder `models/` dan `results/` dengan hasil satu eksperimen yang sama. Mulai ulang Flask agar model baru dimuat.
 4. Periksa metrik baru sebelum memperbarui analisis. Perangkat dan versi pustaka dapat memengaruhi hasil.
 
 Untuk mereproduksi dari skrip Python, pasang dependensi dengan `python -m pip install -r requirements-train.txt`, ekstrak dataset ke `data/dataset/<kelas>/*.jpg`, lalu jalankan `python train.py` dan `python plot.py`.
