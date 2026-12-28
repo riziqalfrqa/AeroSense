@@ -50,29 +50,38 @@ Pelatihan memakai AdamW (learning rate awal 0,0005, weight decay 0,01), SparseCa
 
 Grafik mengukur kinerja pada foto latih asli dan foto validasi dengan dropout dinonaktifkan. Garis putus-putus menandai epoch terpilih. F1 makro memberi setiap kelas bobot setara saat membandingkan dua model pada checkpoint yang dipilih. Data uji dipakai setelah pemilihan bobot.
 
+### Eksperimen ketiga dengan regularisasi L2
+
+Setiap arsitektur menjalani empat percobaan dengan bobot awal, urutan batch dan fitur yang sama. Koefisien L2 untuk kernel Dense adalah 0 (kontrol), 0,001, 0,005 dan 0,01. Pemilihan epoch dan koefisien menggunakan nilai minimum cross-entropy validasi tanpa penalti. Model terpilih kemudian dievaluasi pada 1.001 foto uji.
+
+| L2 | Loss validasi MobileNetV3 | Loss validasi EfficientNet-B0 |
+|---|---:|---:|
+| 0 | 0,4351 | 0,4151 |
+| 0,001 | **0,4339** | 0,4105 |
+| 0,005 | 0,4379 | 0,3991 |
+| 0,01 | 0,4456 | **0,3976** |
+
+Pada MobileNetV3, L2 sebesar 0,01 memperkecil selisih akurasi latih dan validasi menjadi 6,11 poin, tetapi loss validasinya naik. L2 sebesar 0,001 memberi loss terendah. Pada EfficientNet-B0, loss terus turun hingga L2 sebesar 0,01. Lihat hasil lengkap [MobileNetV3](results/mobilenet_v3_small_l2.csv) dan [EfficientNet-B0](results/efficientnet_b0_l2.csv).
+
 ## Hasil dan analisis
 
-Eksperimen dijalankan di Google Colab menggunakan GPU T4, TensorFlow 2.22.0 dan Keras 3.15.1. Presisi, recall dan F1 dihitung dengan rata-rata makro.
+Eksperimen berjalan di Google Colab dengan GPU, TensorFlow 2.22.0 dan Keras 3.15.1. Presisi, recall dan F1 menggunakan rata-rata makro.
 
-| Model | Epoch pilihan / selesai | F1 validasi | Akurasi uji | Presisi | Recall | F1 uji | Ukuran Keras |
+| Model | L2 | Epoch pilihan / selesai | F1 validasi | Akurasi uji | Presisi | Recall | F1 uji |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| MobileNetV3 Small | 22 / 26 | 85,22% | 86,71% | 88,00% | 87,51% | 87,70% | 4,44 MB |
-| EfficientNet-B0 | 12 / 16 | 86,95% | 86,21% | 87,12% | 86,64% | 86,84% | 17,27 MB |
+| MobileNetV3 Small | 0,001 | 28 / 30 | 85,05% | 87,01% | 88,05% | 87,56% | 87,73% |
+| EfficientNet-B0 | 0,01 | 18 / 22 | 87,55% | 86,31% | 87,46% | 87,12% | 87,25% |
 
-EfficientNet-B0 unggul pada F1 makro validasi. Pada 1.001 foto uji, MobileNetV3 Small mengenali 868 foto dengan benar dan EfficientNet-B0 mengenali 863. Kedua model sering tertukar antara glaze dan rime. MobileNetV3 Small salah mengklasifikasikan 12 foto glaze sebagai rime dan 13 foto rime sebagai glaze. Pada EfficientNet-B0 jumlahnya masing-masing 13 dan 12 foto.
+MobileNetV3 mencapai batas 30 epoch dan memakai bobot epoch 28. EfficientNet-B0 berhenti lebih awal pada epoch 22 dan memulihkan bobot epoch 18. MobileNetV3 mengenali 871 foto uji dengan benar dan EfficientNet-B0 mengenali 864. Kedua model masih sering keliru memprediksi salju sebagai rime, masing-masing sebanyak 10 dan 15 foto.
 
-### Perbandingan dengan eksperimen pertama
+### Perbandingan dengan eksperimen sebelumnya
 
-Kedua eksperimen menggunakan pembagian foto yang identik. [Eksperimen awal](https://github.com/riziqalfrqa/AeroSense/tree/6f36fae/results) memakai dropout 0,35, learning rate 0,002 dan 25 epoch tanpa augmentasi. Bobot dipilih berdasarkan F1 validasi tertinggi. Tabel berikut membandingkan bobot yang dipakai oleh aplikasi pada masing-masing eksperimen. Selisih dihitung dari akurasi latih dikurangi akurasi validasi dalam poin persentase.
-
-| Model | Selisih akurasi awal → baru | Loss validasi awal → baru | Akurasi uji awal → baru | F1 makro uji awal → baru |
+| Model | Selisih akurasi latih dan validasi (poin) | Loss validasi | Akurasi uji | F1 makro uji |
 |---|---:|---:|---:|---:|
-| MobileNetV3 Small | 9,84 → 7,91 | 0,4611 → 0,4359 | 87,81% → 86,71% | 88,65% → 87,70% |
-| EfficientNet-B0 | 11,78 → 9,15 | 0,5197 → 0,4266 | 85,81% → 86,21% | 86,93% → 86,84% |
+| MobileNetV3 Small | 7,91 → 7,69 | 0,4359 → 0,4339 | 86,71% → 87,01% | 87,70% → 87,73% |
+| EfficientNet-B0 | 9,15 → 8,79 | 0,4266 → 0,3976 | 86,21% → 86,31% | 86,84% → 87,25% |
 
-Selisih akurasi mengecil pada kedua model, tetapi gejala overfitting masih terlihat. MobileNetV3 Small melakukan 11 kesalahan tambahan dan EfficientNet-B0 melakukan 4 kesalahan lebih sedikit. F1 makro uji turun pada keduanya. Karena beberapa pengaturan berubah sekaligus, hasil ini mencerminkan pengaruh gabungan seluruh perubahan.
-
-Loss validasi minimum sepanjang eksperimen awal adalah 0,4446 untuk MobileNetV3 Small dan 0,4119 untuk EfficientNet-B0. Jadi hanya MobileNetV3 Small yang memperbaiki nilai minimum tersebut. Model awal EfficientNet-B0 mencapai minimum pada epoch 8, sedangkan bobot untuk aplikasi saat itu dipilih pada epoch 25 berdasarkan F1.
+Dibandingkan dengan [eksperimen kedua](https://github.com/riziqalfrqa/AeroSense/tree/4b0916d/results), selisih akurasi mengecil dan loss validasi turun. Gejala overfitting masih terlihat. Perubahan akurasi uji hanya setara tiga dan satu foto pada pembagian yang sama. Untuk mengukur pengaruh L2 secara lebih langsung, gunakan kontrol eksperimen ketiga karena inisialisasi kepala klasifikasi disamakan di seluruh percobaan. Data uji telah digunakan pada eksperimen sebelumnya sehingga hasil perlu dikonfirmasi dengan data baru.
 
 ![Akurasi dan loss per epoch](results/training.png)
 
@@ -101,7 +110,7 @@ Buka [AeroSense lokal](http://127.0.0.1:5050/). Flask menerima JPG, PNG dan WebP
 
 1. Buka [notebook AeroSense](https://colab.research.google.com/github/riziqalfrqa/AeroSense/blob/main/notebooks/AeroSense.ipynb) dan pilih runtime GPU T4 jika tersedia.
 2. Pilih **Runtime → Jalankan semua**. Notebook mengunduh dataset Kaggle, memeriksa duplikat, melatih kedua model, memuat ulang hasil simpan, dan menghasilkan grafik evaluasi.
-3. Ekstrak `AeroSense-Augmented.zip` di direktori proyek untuk mengganti folder `models/` dan `results/` dengan hasil satu eksperimen yang sama. Mulai ulang Flask agar model baru dimuat.
+3. Ekstrak `AeroSense-L2.zip` di direktori proyek untuk mengganti folder `models/` dan `results/` dengan hasil satu eksperimen yang sama. Mulai ulang Flask agar model baru dimuat.
 4. Periksa metrik baru sebelum memperbarui analisis. Perangkat dan versi pustaka dapat memengaruhi hasil.
 
 Untuk mereproduksi dari skrip Python, pasang dependensi dengan `python -m pip install -r requirements-train.txt`, ekstrak dataset ke `data/dataset/<kelas>/*.jpg`, lalu jalankan `python train.py` dan `python plot.py`.
