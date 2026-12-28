@@ -7,8 +7,8 @@ AeroSense membantu pengguna mengenali fenomena cuaca dari sebuah foto. Beberapa 
 ## Menggunakan aplikasi
 
 1. Buka halaman Flask lokal. Unggah foto JPG, PNG atau WebP hingga 10 MB, pilih satu dari 11 contoh di galeri, atau tekan **Contoh random**.
-2. Pilih model dan tekan **Analisis foto**.
-3. Periksa tiga skor tertinggi. Ganti model untuk membandingkan prediksi pada foto yang sama.
+2. Tekan **Analisis foto** untuk menjalankan kedua model sekaligus.
+3. Bandingkan tiga prediksi teratas dan skor masing-masing model pada dua kolom berdampingan.
 
 Foto galeri berasal dari data uji [Weather Image Recognition](https://www.kaggle.com/datasets/jehanbhathena/weather-dataset). Nama berkas dan label asli ditampilkan di bawah foto. **Contoh random** memilih dari 1.001 foto uji jika dataset lengkap tersedia di `data/dataset/` saat Flask dimulai. Instalasi tanpa dataset menggunakan 11 foto di `static/examples/`.
 
@@ -53,7 +53,7 @@ Eksperimen dijalankan di Google Colab menggunakan GPU T4, TensorFlow 2.22.0 dan 
 | MobileNetV3 Small | 24 | 85,72% | 87,81% | 89,13% | 88,34% | 88,65% | 4,44 MB |
 | EfficientNet-B0 | 25 | 87,77% | 85,81% | 86,91% | 87,13% | 86,93% | 17,27 MB |
 
-**EfficientNet-B0** menjadi pilihan awal di Flask karena unggul pada F1 validasi. Pada 1.001 foto uji, **MobileNetV3 Small** mengenali 879 foto dengan benar, sedangkan EfficientNet-B0 mengenali 859 foto. MobileNetV3 Small juga lebih ringan. Perbedaan peringkat antara validasi dan uji menunjukkan bahwa hasil dapat berubah menurut sampel. Pemilihan model tetap memakai validasi agar data uji berfungsi sebagai evaluasi independen.
+**EfficientNet-B0** meraih F1 validasi tertinggi. Pada 1.001 foto uji, **MobileNetV3 Small** mengenali 879 foto dengan benar, sedangkan EfficientNet-B0 mengenali 859 foto. MobileNetV3 Small juga lebih ringan. Perbedaan peringkat antara validasi dan uji menunjukkan bahwa hasil dapat berubah menurut sampel. Pemilihan model tetap memakai validasi agar data uji berfungsi sebagai evaluasi independen.
 
 MobileNetV3 Small mengenali 152 dari 171 foto rime, sedangkan EfficientNet-B0 mengenali 138. Sebaliknya, EfficientNet-B0 mengenali 83 dari 85 foto hail, empat lebih banyak daripada MobileNetV3 Small. Kesalahan yang sering terjadi adalah rime diprediksi sebagai glaze (15 kasus pada EfficientNet-B0 dan 9 pada MobileNetV3 Small). Keduanya dapat terlihat seperti lapisan es yang menutupi benda.
 

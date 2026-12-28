@@ -1,5 +1,6 @@
 const byId = id => document.getElementById(id);
-const model = byId("model");
+const pick = byId("pick");
+pick.disabled = true;
 const run = byId("run");
 const statusText = byId("status");
 const preview = byId("preview");
@@ -17,8 +18,7 @@ let photoURL;
 let selectedExample = "";
 
 function setBusy(busy) {
-  model.disabled = busy;
-  byId("pick").disabled = busy;
+  pick.disabled = busy;
   byId("random").disabled = busy;
   for (const button of byId("gallery").children) button.disabled = busy;
   run.disabled = busy || !photoURL;
@@ -43,16 +43,13 @@ async function init() {
   const response = await fetch("/api/models");
   metadata = await response.json();
   for (const row of metadata.models) {
-    const option = new Option(names[row.model] + " · " + (row.size / 1e6).toFixed(1) + " MB", row.model);
-    model.add(option);
     const tr = byId("scores").insertRow();
     tr.insertCell().textContent = names[row.model];
     for (const metric of ["accuracy", "precision", "recall", "f1-score"]) {
       tr.insertCell().textContent = percent(row[metric]);
     }
   }
-  model.value = metadata.best;
-  byId("choice").textContent = names[metadata.best] + " dipilih berdasarkan F1 makro validasi tertinggi.";
+  byId("choice").textContent = names[metadata.best] + " meraih F1 makro validasi tertinggi.";
   buildGallery();
   setBusy(false);
   reset();
@@ -60,12 +57,12 @@ async function init() {
 
 function reset() {
   result.replaceChildren();
-  run.disabled = !photoURL || model.disabled;
+  run.disabled = !photoURL || pick.disabled;
   statusText.textContent = "Saat dianalisis, foto dikirim ke server Flask dan diproses tanpa disimpan.";
 }
 
 async function selectPhoto(file, key = "") {
-  if (model.disabled || (!file && !key)) return;
+  if (pick.disabled || (!file && !key)) return;
   setBusy(true);
   result.replaceChildren();
   statusText.textContent = "Memuat foto…";
@@ -94,7 +91,7 @@ async function selectPhoto(file, key = "") {
     preview.src = url;
     preview.hidden = false;
     byId("hint").hidden = true;
-    byId("pick").textContent = "Ganti foto";
+    pick.textContent = "Ganti foto";
     byId("source").hidden = !key;
     byId("source").textContent = key ? "Label dataset · " + labels[key.split("/")[0]] + " · " + key.split("/")[1] : "";
     for (const button of byId("gallery").children) {
@@ -110,13 +107,12 @@ async function selectPhoto(file, key = "") {
   }
 }
 
-function showScores(logits) {
+function showScores(card, logits) {
   const max = Math.max(...logits);
   const weights = Array.from(logits, x => Math.exp(x - max));
   const total = weights.reduce((a, b) => a + b);
   const ranked = metadata.classes.map((name, i) => ({name, score: weights[i] / total}));
   ranked.sort((a, b) => b.score - a.score);
-  statusText.textContent = "Tiga skor tertinggi dari 11 kelas. Skor menunjukkan preferensi model, termasuk saat fenomena di foto tidak dikenal.";
   for (const {name, score} of ranked.slice(0, 3)) {
     const line = document.createElement("div");
     const value = document.createElement("strong");
@@ -125,8 +121,16 @@ function showScores(logits) {
     line.textContent = labels[name] || name;
     bar.value = score;
     line.append(value);
-    result.append(line, bar);
+    bar.setAttribute("aria-label", labels[name]);
+    card.append(line, bar);
   }
+}
+
+async function predict(name, photo) {
+  const response = await fetch("/api/predict/" + name, {method: "POST", body: photo});
+  const output = await response.json();
+  if (!response.ok) throw new Error(output.error || "Prediksi gagal.");
+  return output.logits;
 }
 
 run.onclick = async () => {
@@ -134,27 +138,35 @@ run.onclick = async () => {
   result.replaceChildren();
   statusText.textContent = "Menganalisis foto…";
   try {
-    const photo = await fetch(photoURL);
-    const response = await fetch("/api/predict/" + model.value, {
-      method: "POST",
-      body: await photo.blob()
+    const photo = await (await fetch(photoURL)).blob();
+    const outputs = await Promise.allSettled(
+      metadata.models.map(row => predict(row.model, photo))
+    );
+    outputs.forEach((output, index) => {
+      const card = document.createElement("article");
+      const title = document.createElement("h3");
+      title.textContent = names[metadata.models[index].model];
+      card.append(title);
+      if (output.status === "fulfilled") {
+        showScores(card, output.value);
+      } else {
+        card.append(output.reason.message || "Prediksi gagal.");
+      }
+      result.append(card);
     });
-    const output = await response.json();
-    if (!response.ok) {
-      statusText.textContent = output.error;
-      return;
-    }
-    showScores(output.logits);
+    statusText.textContent = outputs.every(output => output.status === "fulfilled")
+      ? "Tiga prediksi teratas tiap model ditampilkan di bawah."
+      : "Sebagian atau seluruh prediksi gagal. Tekan Analisis foto untuk mencoba lagi.";
+    result.scrollIntoView({block: "nearest"});
   } catch (error) {
     console.error(error);
-    statusText.textContent = "Analisis gagal. Periksa koneksi lalu coba lagi atau pilih model lain.";
+    statusText.textContent = "Analisis gagal. Periksa koneksi lalu coba lagi.";
   } finally {
     setBusy(false);
   }
 };
-model.onchange = reset;
 byId("random").onclick = () => selectPhoto(null, "random");
-byId("pick").onclick = () => byId("file").click();
+pick.onclick = () => byId("file").click();
 byId("file").onchange = event => {
   selectPhoto(event.target.files[0]);
   event.target.value = "";
