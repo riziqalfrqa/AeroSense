@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AeroSense · Klasifikasi Fenomena Cuaca</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><span aria-hidden="true">◒</span> AeroSense</a>
+  <nav><a href="#analisis">Klasifikasi</a><a href="#evaluasi">Evaluasi</a><a href="https://github.com/riziqalfrqa/AeroSense">GitHub ↗</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <p>11 FENOMENA CUACA</p>
+    <h1>Cuaca apa yang<br>terlihat di fotomu?</h1>
+    <p>Kenali fenomena dari embun hingga badai pasir dengan dua model AI.</p>
+  </section>
+  <section id="analisis">
+    <div id="drop">
+      <input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <img id="preview" alt="Foto pilihan" hidden>
+      <div id="hint"><span aria-hidden="true">↑</span><h2>Tarik foto ke sini</h2><p>JPG, PNG atau WebP · Maks. 10 MB</p></div>
+      <button id="pick">Pilih foto</button>
+    </div>
+    <div class="panel">
+      <label for="model">Model klasifikasi</label>
+      <select id="model" disabled></select>
+      <button id="run" disabled>Analisis foto →</button>
+      <p id="status" role="status">Memuat daftar model…</p>
+      <div id="result"></div>
+    </div>
+  </section>
+  <section id="evaluasi">
+    <h2>Perbandingan model</h2>
+    <p>Kinerja pada data uji yang sama. Presisi, recall, dan F1 dihitung sebagai rata-rata 11 kelas dengan bobot setara.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Model</th><th>Akurasi</th><th>Presisi</th><th>Recall</th><th>F1 makro</th></tr></thead>
+      <tbody id="scores"></tbody>
+    </table></div>
+    <p id="choice"></p>
+  </section>
+</main>
+<footer>AeroSense · Pembelajaran Mesin <a href="https://www.kaggle.com/datasets/jehanbhathena/weather-dataset">Dataset Kaggle ↗</a></footer>
+</body>
+</html>
