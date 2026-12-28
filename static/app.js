@@ -12,14 +12,12 @@ const labels = {
   sandstorm: "Badai pasir", snow: "Salju"
 };
 const percent = value => (100 * value).toFixed(2).replace(".", ",") + "%";
-const runtime = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-const sessions = new Map();
 let metadata;
 let photoURL;
 let version = 0;
 
 async function init() {
-  const response = await fetch("models/metadata.json");
+  const response = await fetch("/api/models");
   metadata = await response.json();
   for (const row of metadata.models) {
     const option = new Option(names[row.model] + " · " + (row.size / 1e6).toFixed(1) + " MB", row.model);
@@ -39,9 +37,7 @@ async function init() {
 function reset() {
   result.replaceChildren();
   run.disabled = !photoURL || model.disabled;
-  statusText.textContent = metadata.backend === "flask"
-    ? "Saat dianalisis, foto dikirim ke server Flask dan diproses tanpa disimpan."
-    : "Foto diproses di perangkatmu. Model diunduh saat pertama digunakan.";
+  statusText.textContent = "Saat dianalisis, foto dikirim ke server Flask dan diproses tanpa disimpan.";
 }
 
 async function selectPhoto(file) {
@@ -74,44 +70,6 @@ async function selectPhoto(file) {
   }
 }
 
-function tensor() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 224;
-  const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(preview, 0, 0, 224, 224);
-  const pixels = ctx.getImageData(0, 0, 224, 224).data;
-  const area = 224 * 224;
-  const data = new Float32Array(3 * area);
-  const mean = [.485, .456, .406];
-  const std = [.229, .224, .225];
-  for (let c = 0; c < 3; c++) {
-    for (let i = 0; i < area; i++) {
-      data[c * area + i] = (pixels[4 * i + c] / 255 - mean[c]) / std[c];
-    }
-  }
-  return new ort.Tensor("float32", data, [1, 3, 224, 224]);
-}
-
-async function sessionFor(key) {
-  if (!window.ort) {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = runtime + "ort.wasm.min.js";
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-    ort.env.wasm.wasmPaths = runtime;
-    ort.env.wasm.numThreads = 1;
-  }
-  if (!sessions.has(key)) {
-    const session = await ort.InferenceSession.create("models/" + key + ".onnx", {executionProviders: ["wasm"]});
-    sessions.set(key, session);
-  }
-  return sessions.get(key);
-}
-
 function showScores(logits) {
   const max = Math.max(...logits);
   const weights = Array.from(logits, x => Math.exp(x - max));
@@ -134,27 +92,19 @@ function showScores(logits) {
 run.onclick = async () => {
   run.disabled = model.disabled = byId("pick").disabled = true;
   result.replaceChildren();
-  statusText.textContent = "Menyiapkan model…";
+  statusText.textContent = "Menganalisis foto…";
   try {
-    if (metadata.backend === "flask") {
-      statusText.textContent = "Menganalisis foto dengan Flask…";
-      const photo = await fetch(photoURL);
-      const response = await fetch("api/predict/" + model.value, {
-        method: "POST",
-        body: await photo.blob()
-      });
-      const output = await response.json();
-      if (!response.ok) {
-        statusText.textContent = output.error;
-        return;
-      }
-      showScores(output.logits);
+    const photo = await fetch(photoURL);
+    const response = await fetch("/api/predict/" + model.value, {
+      method: "POST",
+      body: await photo.blob()
+    });
+    const output = await response.json();
+    if (!response.ok) {
+      statusText.textContent = output.error;
       return;
     }
-    const session = await sessionFor(model.value);
-    statusText.textContent = "Menganalisis foto…";
-    const output = await session.run({image: tensor()});
-    showScores(output.logits.data);
+    showScores(output.logits);
   } catch (error) {
     console.error(error);
     statusText.textContent = "Analisis gagal. Periksa koneksi lalu coba lagi atau pilih model lain.";

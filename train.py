@@ -5,19 +5,17 @@ import json
 from pathlib import Path
 
 import numpy as np
-import torch
+import tensorflow as tf
 from PIL import Image, ImageOps
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
-from torch import nn
-from torch.utils.data import DataLoader
-from torchvision import models, transforms
+from networks import BACKBONES, build_model
 
 ROOT = Path("data/dataset")
 OUT = Path("results")
-WEB = Path("docs/models")
+WEB = Path("models")
 SEED = 42
-NAMES = ("mobilenet_v3_small", "efficientnet_b0")
+
 
 
 def save_csv(filename, rows):
@@ -55,106 +53,84 @@ def inventory():
     save_csv("split.csv", [dict(path=paths[i].relative_to(ROOT), split=part)
                            for part, ids in parts.items() for i in ids])
     print(classes, np.bincount(labels), {k: len(v) for k, v in parts.items()})
-    return paths, classes, torch.tensor(labels), parts
+    return paths, classes, labels, parts
 
 
-class Photos:
-    def __init__(self, paths):
-        self.paths = paths
-        self.transform = transforms.Compose([
-            transforms.Resize((224, 224)), transforms.ToTensor(),
-            transforms.Normalize([.485, .456, .406], [.229, .224, .225])])
-
-    def __len__(self):
-        return len(self.paths)
-
-    def __getitem__(self, i):
-        with Image.open(self.paths[i]) as img:
-            return self.transform(ImageOps.exif_transpose(img).convert("RGB"))
+def read_photo(path):
+    with Image.open(path) as image:
+        rgb = ImageOps.exif_transpose(image).convert("RGB")
+        return np.asarray(rgb.resize((224, 224), Image.Resampling.BILINEAR), dtype=np.float32)
 
 
-@torch.no_grad()
-def extract(paths, device):
-    networks = [models.get_model(name, weights="DEFAULT").eval().to(device) for name in NAMES]
-    for net in networks:
-        net.classifier = nn.Identity()
-    features = [[] for _ in networks]
-    loader = DataLoader(Photos(paths), batch_size=32, num_workers=2)
-    for step, batch in enumerate(loader):
-        x = batch.to(device)
-        for net, batches in zip(networks, features):
-            batches.append(net(x).cpu())
-        if step % 20 == 0:
-            print(step, "/", len(loader))
-    for name, batches in zip(NAMES, features):
-        torch.save(torch.cat(batches), Path(".cache") / (name + ".pt"))
-    return networks
+def extract(paths, base):
+    batches = []
+    for start in range(0, len(paths), 64):
+        images = np.stack([read_photo(path) for path in paths[start:start+64]])
+        batches.append(base(images, training=False).numpy())
+        if start % 1024 == 0:
+            print("Ekstraksi", start, "/", len(paths), flush=True)
+    return np.concatenate(batches)
 
 
-def fit(name, net, classes, y, parts):
-    x = torch.load(Path(".cache") / (name + ".pt"), map_location="cpu", weights_only=True)
+def fit(name, paths, classes, labels, parts):
+    tf.keras.utils.set_random_seed(SEED)
+    model, base, head = build_model(name, weights="imagenet")
+    features = extract(paths, base)
     train, val, test = parts.values()
-    head = nn.Sequential(nn.BatchNorm1d(x.shape[1]), nn.Dropout(.35),
-                         nn.Linear(x.shape[1], len(classes)))
-    optimizer = torch.optim.AdamW(head.parameters(), lr=.002)
-    loss = nn.CrossEntropyLoss()
+    head.compile(optimizer=tf.keras.optimizers.AdamW(learning_rate=.002, weight_decay=.01),
+                 loss=tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True))
     history = []
     best = -1
+    rng = np.random.default_rng(SEED)
     for epoch in range(1, 26):
-        head.train()
-        for ids in torch.tensor(train)[torch.randperm(len(train))].split(128):
-            optimizer.zero_grad()
-            loss(head(x[ids]), y[ids]).backward()
-            optimizer.step()
-        head.eval()
-        with torch.no_grad():
-            row = dict(epoch=epoch)
-            for split, idx in (("train", train), ("val", val)):
-                logits = head(x[idx])
-                pred = logits.argmax(1)
-                row[split+"_loss"] = loss(logits, y[idx]).item()
-                row[split+"_accuracy"] = (pred == y[idx]).float().mean().item()
-            score = f1_score(y[val], pred, average="macro")
-            row["val_f1"] = score
-            history.append(row)
-            if score > best:
-                best = score
-                best_epoch = epoch
-                state = {k: v.clone() for k, v in head.state_dict().items()}
+        order = rng.permutation(train)
+        for start in range(0, len(order), 128):
+            ids = order[start:start+128]
+            head.train_on_batch(features[ids], labels[ids])
+        row = dict(epoch=epoch)
+        for split, ids in (("train", train), ("val", val)):
+            logits = head(features[ids], training=False)
+            pred = logits.numpy().argmax(axis=1)
+            row[split+"_loss"] = float(head.loss(labels[ids], logits))
+            row[split+"_accuracy"] = float(np.mean(pred == labels[ids]))
+        score = float(f1_score(labels[val], pred, average="macro"))
+        row["val_f1"] = score
+        history.append(row)
+        if score > best:
+            best = score
+            best_epoch = epoch
+            checkpoint = head.get_weights()
+        print(name, epoch, "F1 validasi", round(score, 4), flush=True)
+    head.set_weights(checkpoint)
     save_csv(name+"_history.csv", history)
-    head.load_state_dict(state)
-    with torch.no_grad():
-        predictions = head(x[test]).argmax(1)
-    report = classification_report(y[test], predictions, target_names=classes, output_dict=True)
+    file = WEB / (name + ".keras")
+    model.save(file)
+    restored = tf.keras.models.load_model(file, compile=False)
+    sample = read_photo(paths[test[0]])[None]
+    np.testing.assert_allclose(model(sample).numpy(), restored(sample).numpy(), atol=1e-4, rtol=1e-4)
+    predictions = head(features[test], training=False).numpy().argmax(axis=1)
+    report = classification_report(labels[test], predictions, target_names=classes, output_dict=True)
     (OUT / (name+".json")).write_text(json.dumps(report, indent=2))
-    matrix = confusion_matrix(y[test], predictions)
+    matrix = confusion_matrix(labels[test], predictions)
     np.savetxt(OUT / (name+"_matrix.csv"), matrix, fmt="%d", delimiter=",")
-    net.cpu()
-    net.classifier = head
-    net.eval()
-    file = WEB / (name+".onnx")
-    sample = torch.randn(1, 3, 224, 224)
-    torch.onnx.export(net, sample, file, input_names=["image"], output_names=["logits"], opset_version=17, dynamo=False)
-    import onnxruntime as ort
-    session = ort.InferenceSession(str(file), providers=["CPUExecutionProvider"])
-    result = session.run(None, {"image": sample.numpy()})[0]
-    np.testing.assert_allclose(result, net(sample).detach().numpy(), atol=1e-4, rtol=1e-4)
     return dict(model=name, epoch=best_epoch, val_f1=best, accuracy=report["accuracy"],
                 **{k: report["macro avg"][k] for k in ("precision", "recall", "f1-score")},
                 errors=int(matrix.sum()-matrix.trace()), size=file.stat().st_size)
 
 
-if __name__ == "__main__":
-    torch.manual_seed(SEED)
-    torch.set_num_threads(3)
-    for folder in (OUT, WEB, Path(".cache")):
-        folder.mkdir(parents=True, exist_ok=True)
-    paths, classes, labels, parts = inventory()
-    device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-    print("Device", device)
-    networks = extract(paths, device)
-    rows = [fit(n, net, classes, labels, parts) for n, net in zip(NAMES, networks)]
-    print(rows)
+def main():
+    OUT.mkdir(exist_ok=True)
+    WEB.mkdir(exist_ok=True)
+    data = inventory()
+    devices = tf.config.list_physical_devices("GPU")
+    print(tf.__version__, devices, flush=True)
+    rows = [fit(name, *data) for name in BACKBONES]
     save_csv("comparison.csv", rows)
-    metadata = dict(classes=classes, models=rows, best=max(rows, key=lambda r:r["val_f1"])["model"])
+    metadata = dict(classes=data[1], models=rows, best=max(rows, key=lambda r: r["val_f1"])["model"],
+                    tensorflow=tf.__version__, keras=tf.keras.__version__, device="GPU" if devices else "CPU")
     (WEB / "metadata.json").write_text(json.dumps(metadata, indent=2))
+    print(rows)
+
+
+if __name__ == "__main__":
+    main()
