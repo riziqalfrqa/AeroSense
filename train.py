@@ -16,8 +16,6 @@ OUT = Path("results")
 WEB = Path("models")
 SEED = 42
 
-
-
 def save_csv(filename, rows):
     with (OUT / filename).open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
@@ -62,51 +60,80 @@ def read_photo(path):
         return np.asarray(rgb.resize((224, 224), Image.Resampling.BILINEAR), dtype=np.float32)
 
 
-def extract(paths, base):
-    batches = []
+def extract(paths, parts, networks):
+    # Generate two additional views once per training image. Both models see the same views.
+    layers = tf.keras.layers
+    augment = tf.keras.Sequential([
+        layers.RandomFlip("horizontal", seed=SEED),
+        layers.RandomRotation(0.025, fill_mode="reflect", seed=SEED + 1),
+        layers.RandomZoom(0.10, fill_mode="reflect", seed=SEED + 2),
+    ])
+
+    @tf.function(input_signature=[tf.TensorSpec((None, 224, 224, 3), tf.float32)])
+    def encode(images):
+        return {name: base(images, training=False) for name, (_, base, _) in networks.items()}
+
+    batches = {name: [[], [], []] for name in networks}
+    train_mask = np.zeros(len(paths), dtype=bool)
+    train_mask[parts["train"]] = True
     for start in range(0, len(paths), 64):
         images = np.stack([read_photo(path) for path in paths[start:start+64]])
-        batches.append(base(images, training=False).numpy())
-        if start % 1024 == 0:
+        train_images = images[train_mask[start:start+len(images)]]
+        views = [images]
+        if len(train_images):
+            views.extend(augment(train_images, training=True) for _ in range(2))
+        for index, view in enumerate(views):
+            for name, values in encode(view).items():
+                batches[name][index].append(values.numpy())
+        if start % 512 == 0:
             print("Ekstraksi", start, "/", len(paths), flush=True)
-    return np.concatenate(batches)
+    return {name: np.concatenate([np.concatenate(block) for block in blocks])
+            for name, blocks in batches.items()}
 
 
-def fit(name, paths, classes, labels, parts):
-    tf.keras.utils.set_random_seed(SEED)
-    model, base, head = build_model(name, weights="imagenet")
-    features = extract(paths, base)
-    train, val, test = parts.values()
-    head.compile(optimizer=tf.keras.optimizers.AdamW(learning_rate=.002, weight_decay=.01),
+def fit(name, network, features, paths, classes, labels, parts):
+    model, _, head = network
+    train, val, test = parts["train"], parts["val"], parts["test"]
+    head.compile(optimizer=tf.keras.optimizers.AdamW(learning_rate=.0005, weight_decay=.01),
                  loss=tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True))
+    stop = tf.keras.callbacks.EarlyStopping(monitor="val_loss", mode="min", patience=4,
+                                            restore_best_weights=True, verbose=1)
+    reduce = tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss", mode="min", patience=2,
+                                                 factor=.5, min_lr=1e-5, verbose=1)
+    for callback in (stop, reduce):
+        callback.set_model(head)
+        callback.on_train_begin()
+    head.stop_training = False
     history = []
-    best = -1
     rng = np.random.default_rng(SEED)
-    for epoch in range(1, 26):
+    for epoch in range(1, 31):
         order = rng.permutation(train)
         for start in range(0, len(order), 128):
             ids = order[start:start+128]
             head.train_on_batch(features[ids], labels[ids])
-        row = dict(epoch=epoch)
-        for split, ids in (("train", train), ("val", val)):
+        row = dict(epoch=epoch, learning_rate=float(head.optimizer.learning_rate.numpy()))
+        # Compare training and validation on original photos, with dropout disabled.
+        for split, ids in (("train", parts["original"]), ("val", val)):
             logits = head(features[ids], training=False)
             pred = logits.numpy().argmax(axis=1)
             row[split+"_loss"] = float(head.loss(labels[ids], logits))
             row[split+"_accuracy"] = float(np.mean(pred == labels[ids]))
-        score = float(f1_score(labels[val], pred, average="macro"))
-        row["val_f1"] = score
+        row["val_f1"] = float(f1_score(labels[val], pred, average="macro"))
         history.append(row)
-        if score > best:
-            best = score
-            best_epoch = epoch
-            checkpoint = head.get_weights()
-        print(name, epoch, "F1 validasi", round(score, 4), flush=True)
-    head.set_weights(checkpoint)
+        print(name, epoch, "val_loss", round(row["val_loss"], 5), flush=True)
+        reduce.on_epoch_end(epoch-1, row)
+        stop.on_epoch_end(epoch-1, row)
+        if head.stop_training:
+            break
+    stop.on_train_end()
+    best_row = min(history, key=lambda r: r["val_loss"])
+    best_epoch = best_row["epoch"]
+    best = best_row["val_f1"]
     save_csv(name+"_history.csv", history)
     file = WEB / (name + ".keras")
     model.save(file)
     restored = tf.keras.models.load_model(file, compile=False)
-    sample = read_photo(paths[test[0]])[None]
+    sample = read_photo(paths[val[0]])[None]
     np.testing.assert_allclose(model(sample).numpy(), restored(sample).numpy(), atol=1e-4, rtol=1e-4)
     predictions = head(features[test], training=False).numpy().argmax(axis=1)
     report = classification_report(labels[test], predictions, target_names=classes, output_dict=True)
@@ -121,12 +148,21 @@ def fit(name, paths, classes, labels, parts):
 def main():
     OUT.mkdir(exist_ok=True)
     WEB.mkdir(exist_ok=True)
-    data = inventory()
+    paths, classes, labels, parts = inventory()
     devices = tf.config.list_physical_devices("GPU")
     print(tf.__version__, devices, flush=True)
-    rows = [fit(name, *data) for name in BACKBONES]
+    tf.keras.utils.set_random_seed(SEED)
+    networks = {name: build_model(name, weights="imagenet") for name in BACKBONES}
+    features = extract(paths, parts, networks)
+    parts["original"] = parts["train"]
+    augmented = np.tile(np.sort(parts["original"]), 2)
+    labels = np.concatenate([labels, labels[augmented]])
+    parts["train"] = np.concatenate([parts["original"], np.arange(len(paths), len(labels))])
+    assert all(len(x) == len(labels) for x in features.values())
+    rows = [fit(name, network, features[name], paths, classes, labels, parts)
+            for name, network in networks.items()]
     save_csv("comparison.csv", rows)
-    metadata = dict(classes=data[1], models=rows, best=max(rows, key=lambda r: r["val_f1"])["model"],
+    metadata = dict(classes=classes, models=rows, best=max(rows, key=lambda r: r["val_f1"])["model"],
                     tensorflow=tf.__version__, keras=tf.keras.__version__, device="GPU" if devices else "CPU")
     (WEB / "metadata.json").write_text(json.dumps(metadata, indent=2))
     print(rows)

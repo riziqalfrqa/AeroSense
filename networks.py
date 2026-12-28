@@ -14,7 +14,7 @@ def build_model(name, weights=None):
     head = keras.Sequential([
         keras.Input(shape=(base.output_shape[-1],)),
         keras.layers.BatchNormalization(),
-        keras.layers.Dropout(0.35),
+        keras.layers.Dropout(0.5),
         keras.layers.Dense(11),
     ], name="classifier")
     image = keras.Input(shape=(224, 224, 3), name="image")
