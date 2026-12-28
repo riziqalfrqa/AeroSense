@@ -6,9 +6,11 @@ AeroSense membantu pengguna mengenali fenomena cuaca dari sebuah foto. Beberapa 
 
 ## Menggunakan aplikasi
 
-1. Jalankan Flask dan buka halaman lokal, lalu pilih atau seret foto JPG, PNG, atau WebP hingga 10 MB.
+1. Buka halaman Flask lokal. Unggah foto JPG, PNG atau WebP hingga 10 MB, pilih satu dari 11 contoh di galeri, atau tekan **Contoh random**.
 2. Pilih model dan tekan **Analisis foto**.
 3. Periksa tiga skor tertinggi. Ganti model untuk membandingkan prediksi pada foto yang sama.
+
+Foto galeri berasal dari data uji [Weather Image Recognition](https://www.kaggle.com/datasets/jehanbhathena/weather-dataset). Nama berkas dan label asli ditampilkan di bawah foto. **Contoh random** memilih dari 1.001 foto uji jika dataset lengkap tersedia di `data/dataset/` saat Flask dimulai. Instalasi tanpa dataset menggunakan 11 foto di `static/examples/`.
 
 Flask menerima foto dan memprosesnya di memori dengan TensorFlow/Keras. Skor softmax bersifat relatif terhadap 11 kelas. Foto di luar cakupan, seperti langit cerah tanpa fenomena yang terdaftar, tetap akan mendapat prediksi. Aplikasi mengklasifikasikan tampilan foto dan tidak mengukur kondisi atmosfer atau meramalkan cuaca.
 

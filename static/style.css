@@ -13,8 +13,8 @@ nav, footer { font-size: 14px; font-weight: 550 }
 h1 { font-size: clamp(32px,5vw,60px); letter-spacing: -.05em; line-height: 1.07; margin: 18px 0 }
 h2 { letter-spacing: -.035em; margin: 0 }
 p { color: #526977; margin: 8px 0 20px }
-#analisis, #evaluasi { margin: 22px 0; padding: clamp(18px,3vw,36px); background: white; border: 1px solid #dce6ed; border-radius: 24px }
-#analisis { display: grid; grid-template-columns: 1.2fr 1fr; gap: 5% }
+#analisis, #contoh, #evaluasi { margin: 22px 0; padding: clamp(18px,3vw,36px); background: white; border: 1px solid #dce6ed; border-radius: 24px }
+#analisis { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 5% }
 #drop { display: grid; place-content: center; justify-items: center; text-align: center; background: #f1f8f8; border: 2px dashed #a8caca; border-radius: 16px; min-height: 286px; padding: 16px }
 #hint span { display: inline-block; color: #007775; font-size: 30px }
 #preview { width: 100%; max-height: 300px; object-fit: contain; margin-bottom: 12px }
@@ -40,4 +40,19 @@ th { background: #f1f8f8 }
   header, nav { gap: 12px; flex-wrap: wrap }
   nav, footer { font-size: 12px }
   footer { flex-wrap: wrap }
+}
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px }
+#random { background: white; color: #006d6b; border: 1px solid #75aaa9 }
+#random:hover { background: #e4f4f3 }
+#random:disabled { opacity: .55 }
+#source { margin: 0 0 14px; font-size: 14px; color: #075653; font-weight: 650 }
+#gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 16px }
+#gallery button { padding: 0 0 10px; overflow: hidden; color: #153b4b; background: #f1f6f8; font-size: 14px }
+#gallery img { display: block; width: 100%; aspect-ratio: 3/2; object-fit: cover; margin-bottom: 10px }
+#gallery button:hover, #gallery button[aria-pressed=true] { outline: 3px solid #007775; background: #d9f3ef }
+#gallery button:disabled { opacity: .65 }
+@media(max-width: 480px) {
+  #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+  .actions button { font-size: 14px; padding: 11px 12px }
 }
