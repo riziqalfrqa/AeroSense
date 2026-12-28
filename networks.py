@@ -7,16 +7,15 @@ BACKBONES = {
 }
 
 
-def build_model(name, weights=None):
-    base = BACKBONES[name](include_top=False, weights=weights,
-                           input_shape=(224, 224, 3), pooling="avg")
-    base.trainable = False
-    head = keras.Sequential([
-        keras.Input(shape=(base.output_shape[-1],)),
+def build_head(width, strength):
+    return keras.Sequential([
+        keras.Input(shape=(width,)),
         keras.layers.BatchNormalization(),
         keras.layers.Dropout(0.5),
-        keras.layers.Dense(11),
+        keras.layers.Dense(11, kernel_regularizer=keras.regularizers.L2(strength)),
     ], name="classifier")
+
+
+def combine(base, head, name):
     image = keras.Input(shape=(224, 224, 3), name="image")
-    model = keras.Model(image, head(base(image, training=False)), name=name)
-    return model, base, head
+    return keras.Model(image, head(base(image, training=False)), name=name)

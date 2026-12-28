@@ -9,12 +9,14 @@ import tensorflow as tf
 from PIL import Image, ImageOps
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
-from networks import BACKBONES, build_model
+from networks import BACKBONES, build_head, combine
 
 ROOT = Path("data/dataset")
 OUT = Path("results")
 WEB = Path("models")
 SEED = 42
+L2_VALUES = (0.0, 0.001, 0.005, 0.01)
+
 
 def save_csv(filename, rows):
     with (OUT / filename).open("w", newline="") as stream:
@@ -71,7 +73,7 @@ def extract(paths, parts, networks):
 
     @tf.function(input_signature=[tf.TensorSpec((None, 224, 224, 3), tf.float32)])
     def encode(images):
-        return {name: base(images, training=False) for name, (_, base, _) in networks.items()}
+        return {name: base(images, training=False) for name, base in networks.items()}
 
     batches = {name: [[], [], []] for name in networks}
     train_mask = np.zeros(len(paths), dtype=bool)
@@ -91,9 +93,10 @@ def extract(paths, parts, networks):
             for name, blocks in batches.items()}
 
 
-def fit(name, network, features, paths, classes, labels, parts):
-    model, _, head = network
-    train, val, test = parts["train"], parts["val"], parts["test"]
+def train_head(name, strength, features, labels, parts):
+    tf.keras.utils.set_random_seed(SEED)
+    head = build_head(features.shape[1], strength)
+    train, val = parts["train"], parts["val"]
     head.compile(optimizer=tf.keras.optimizers.AdamW(learning_rate=.0005, weight_decay=.01),
                  loss=tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True))
     stop = tf.keras.callbacks.EarlyStopping(monitor="val_loss", mode="min", patience=4,
@@ -120,15 +123,29 @@ def fit(name, network, features, paths, classes, labels, parts):
             row[split+"_accuracy"] = float(np.mean(pred == labels[ids]))
         row["val_f1"] = float(f1_score(labels[val], pred, average="macro"))
         history.append(row)
-        print(name, epoch, "val_loss", round(row["val_loss"], 5), flush=True)
+        if epoch % 5 == 0:
+            print(name, strength, epoch, "val_loss", round(row["val_loss"], 5), flush=True)
         reduce.on_epoch_end(epoch-1, row)
         stop.on_epoch_end(epoch-1, row)
         if head.stop_training:
             break
     stop.on_train_end()
     best_row = min(history, key=lambda r: r["val_loss"])
-    best_epoch = best_row["epoch"]
-    best = best_row["val_f1"]
+    return head, history, best_row
+
+
+def fit(name, base, features, paths, classes, labels, parts):
+    val, test = parts["val"], parts["test"]
+    trials = []
+    for strength in L2_VALUES:
+        head, history, checkpoint = train_head(name, strength, features, labels, parts)
+        summary = dict(l2=strength, epochs_run=len(history), **checkpoint)
+        trials.append((summary, head, history))
+        print(name, summary, flush=True)
+    save_csv(name+"_l2.csv", [trial[0] for trial in trials])
+    # Compare unpenalized cross-entropy on the same original validation photos.
+    selected, head, history = min(trials, key=lambda trial: trial[0]["val_loss"])
+    model = combine(base, head, name)
     save_csv(name+"_history.csv", history)
     file = WEB / (name + ".keras")
     model.save(file)
@@ -140,7 +157,8 @@ def fit(name, network, features, paths, classes, labels, parts):
     (OUT / (name+".json")).write_text(json.dumps(report, indent=2))
     matrix = confusion_matrix(labels[test], predictions)
     np.savetxt(OUT / (name+"_matrix.csv"), matrix, fmt="%d", delimiter=",")
-    return dict(model=name, epoch=best_epoch, val_f1=best, accuracy=report["accuracy"],
+    return dict(model=name, l2=selected["l2"], epoch=selected["epoch"],
+                val_f1=selected["val_f1"], accuracy=report["accuracy"],
                 **{k: report["macro avg"][k] for k in ("precision", "recall", "f1-score")},
                 errors=int(matrix.sum()-matrix.trace()), size=file.stat().st_size)
 
@@ -152,7 +170,12 @@ def main():
     devices = tf.config.list_physical_devices("GPU")
     print(tf.__version__, devices, flush=True)
     tf.keras.utils.set_random_seed(SEED)
-    networks = {name: build_model(name, weights="imagenet") for name in BACKBONES}
+    networks = {}
+    for name, constructor in BACKBONES.items():
+        base = constructor(weights="imagenet", include_top=False, pooling="avg",
+                           input_shape=(224, 224, 3))
+        base.trainable = False
+        networks[name] = base
     features = extract(paths, parts, networks)
     parts["original"] = parts["train"]
     augmented = np.tile(np.sort(parts["original"]), 2)
