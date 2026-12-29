@@ -106,6 +106,16 @@ python app.py
 
 Buka [AeroSense lokal](http://127.0.0.1:5050/). Flask menerima JPG, PNG dan WebP hingga 10 MB dan 32 megapiksel di `POST /api/predict/<nama_model>`. Kedua berkas Keras lengkap sudah disertakan. Versi lokal diuji dengan TensorFlow 2.20.0 dan Keras 3.16.0. Gambar latar dimuat dari Unsplash.
 
+### Versi Streamlit
+
+Gunakan lingkungan Python yang sama untuk membuka tampilan Streamlit.
+
+```sh
+python -m streamlit run streamlit_app.py
+```
+
+Untuk Streamlit Community Cloud, pilih branch `main`, file `streamlit_app.py`, dan Python 3.12. Flask dan Streamlit menggunakan preprocessing dan berkas model `.keras` yang sama. Di Community Cloud, tombol **Contoh random** mengambil foto dari galeri data uji yang disertakan di repositori.
+
 ## Mengulang pelatihan di Google Colab
 
 1. Buka [notebook AeroSense](https://colab.research.google.com/github/riziqalfrqa/AeroSense/blob/main/notebooks/AeroSense.ipynb) dan pilih runtime GPU T4 jika tersedia.

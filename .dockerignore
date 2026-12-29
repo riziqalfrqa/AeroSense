@@ -1,6 +1,7 @@
 *
 !requirements.txt
 !app.py
+!inference.py
 !models/
 !models/*.keras
 !models/metadata.json
