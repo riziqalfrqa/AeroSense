@@ -1,7 +1,6 @@
 """AeroSense web application with Flask and TensorFlow/Keras."""
 import random
 from io import BytesIO
-from os import environ
 
 from flask import Flask, render_template, request, send_file
 from PIL import Image
@@ -10,19 +9,6 @@ from inference import MAX_BYTES, PhotoError, gallery, metadata, model_names, pre
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_BYTES
-pages_origin = environ.get("AEROSENSE_PAGES_ORIGIN")
-
-
-@app.after_request
-def allow_pages_origin(response):
-    if pages_origin and request.path.startswith("/api/"):
-        response.vary.add("Origin")
-        if request.headers.get("Origin") == pages_origin:
-            response.headers["Access-Control-Allow-Origin"] = pages_origin
-            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
-            response.headers["Access-Control-Expose-Headers"] = "X-Example"
-    return response
 
 
 @app.get("/api/examples/random")

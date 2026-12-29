@@ -1,5 +1,4 @@
 const byId = id => document.getElementById(id);
-const apiOrigin = document.querySelector('meta[name="aerosense-api"]').content;
 const pick = byId("pick");
 pick.disabled = true;
 const run = byId("run");
@@ -32,7 +31,7 @@ function buildGallery() {
     button.dataset.key = key;
     button.setAttribute("aria-pressed", "false");
     const image = document.createElement("img");
-    image.src = "./static/examples/" + key;
+    image.src = "/static/examples/" + key;
     image.alt = "";
     button.append(image, labels[name]);
     button.onclick = () => selectPhoto(null, key);
@@ -41,7 +40,7 @@ function buildGallery() {
 }
 
 async function init() {
-  const response = await fetch(apiOrigin + "/api/models");
+  const response = await fetch("/api/models");
   if (!response.ok) throw new Error("Server prediksi tidak tersedia.");
   metadata = await response.json();
   for (const row of metadata.models) {
@@ -72,8 +71,8 @@ async function selectPhoto(file, key = "") {
   try {
     if (key) {
       const endpoint = key === "random"
-        ? apiOrigin + "/api/examples/random?previous=" + encodeURIComponent(selectedExample)
-        : "./static/examples/" + key;
+        ? "/api/examples/random?previous=" + encodeURIComponent(selectedExample)
+        : "/static/examples/" + key;
       const response = await fetch(endpoint);
       if (!response.ok) throw new Error("Contoh tidak tersedia");
       key = response.headers.get("X-Example") || key;
@@ -129,7 +128,7 @@ function showScores(card, logits) {
 }
 
 async function predict(name, photo) {
-  const response = await fetch(apiOrigin + "/api/predict/" + name, {method: "POST", body: photo});
+  const response = await fetch("/api/predict/" + name, {method: "POST", body: photo});
   const output = await response.json();
   if (!response.ok) throw new Error(output.error || "Prediksi gagal.");
   return output.logits;

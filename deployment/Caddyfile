@@ -1,3 +1,0 @@
-{$API_HOST} {
-    reverse_proxy /api/* api:8000
-}
