@@ -1,0 +1,14 @@
+*
+!requirements.txt
+!app.py
+!models/
+!models/*.keras
+!models/metadata.json
+!results/
+!results/split.csv
+!static/
+!static/**
+!templates/
+!templates/**
+!deployment/
+!deployment/Dockerfile

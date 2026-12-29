@@ -4,6 +4,7 @@ import json
 import random
 from functools import lru_cache
 from io import BytesIO
+from os import environ
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ from PIL import Image, ImageOps
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+pages_origin = environ.get("AEROSENSE_PAGES_ORIGIN")
 models_dir = Path(app.root_path) / "models"
 metadata = json.loads((models_dir / "metadata.json").read_text())
 model_names = {row["model"] for row in metadata["models"]}
@@ -27,6 +29,18 @@ with (Path(app.root_path) / "results/split.csv").open(newline="") as manifest:
             path = Path(app.root_path) / "data/dataset" / row["path"]
             if path.is_file():
                 test_photos[row["path"]] = path
+
+
+@app.after_request
+def allow_pages_origin(response):
+    if pages_origin and request.path.startswith("/api/"):
+        response.vary.add("Origin")
+        if request.headers.get("Origin") == pages_origin:
+            response.headers["Access-Control-Allow-Origin"] = pages_origin
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            response.headers["Access-Control-Expose-Headers"] = "X-Example"
+    return response
 
 
 @app.get("/api/examples/random")

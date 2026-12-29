@@ -1,0 +1,25 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    environment:
+      AEROSENSE_PAGES_ORIGIN: https://riziqalfrqa.github.io
+    restart: unless-stopped
+  proxy:
+    image: caddy:2
+    environment:
+      API_HOST: ${AEROSENSE_API_HOST:?Set AEROSENSE_API_HOST to the backend DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+volumes:
+  caddy_data:
+  caddy_config:

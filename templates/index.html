@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="aerosense-api" content="{{ api_origin | default('') }}">
   <title>AeroSense · Klasifikasi Fenomena Cuaca</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+  <link rel="stylesheet" href="./static/style.css">
+  <script defer src="./static/app.js"></script>
 </head>
 <body>
 <header>
