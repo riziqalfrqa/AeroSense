@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-ROOT = Path(__file__).resolve().parent
+ASSETS = Path(__file__).resolve().parent
+ROOT = ASSETS.parent
 MAX_BYTES = 10 * 1024 * 1024
 
 models_dir = ROOT / "models"
@@ -16,7 +17,7 @@ metadata = json.loads((models_dir / "metadata.json").read_text())
 model_names = tuple(row["model"] for row in metadata["models"])
 
 
-examples_dir = (ROOT / "static") / "examples"
+examples_dir = ASSETS / "static/examples"
 gallery = {path.parent.name: path for path in sorted(examples_dir.glob("*/*.jpg"))}
 test_photos = {path.relative_to(examples_dir).as_posix(): path for path in gallery.values()}
 with (ROOT / "results/split.csv").open(newline="") as manifest:

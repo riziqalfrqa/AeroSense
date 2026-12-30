@@ -1,6 +1,8 @@
 # AeroSense · Klasifikasi Fenomena Cuaca pada Citra Digital
 
-[Web Flask lokal](#menjalankan-flask) · [Notebook Google Colab](https://colab.research.google.com/github/riziqalfrqa/AeroSense/blob/main/notebooks/AeroSense.ipynb) · [Hasil eksperimen](results/)
+[Demo Streamlit](https://aerosense-weather.streamlit.app/) · [Web Flask lokal](#menjalankan-flask) · [Notebook Google Colab](https://colab.research.google.com/github/riziqalfrqa/AeroSense/blob/main/notebooks/AeroSense.ipynb) · [Hasil eksperimen](results/)
+
+![Demo AeroSense dengan foto hujan es dan tiga prediksi teratas dari kedua model](docs/demo-streamlit.jpg)
 
 AeroSense membantu pengguna mengenali fenomena cuaca dari sebuah foto. Beberapa fenomena, seperti embun beku dan endapan es kabut, sama-sama tampak putih pada permukaan benda. Proyek UAP Pembelajaran Mesin ini menguji seberapa baik dua jaringan konvolusional membedakan 11 fenomena serta membandingkan akurasi dan ukuran model untuk aplikasi Flask.
 
@@ -10,7 +12,7 @@ AeroSense membantu pengguna mengenali fenomena cuaca dari sebuah foto. Beberapa 
 2. Tekan **Analisis foto** untuk menjalankan kedua model sekaligus.
 3. Bandingkan tiga prediksi teratas dan skor masing-masing model pada dua kolom berdampingan.
 
-Foto galeri berasal dari data uji [Weather Image Recognition](https://www.kaggle.com/datasets/jehanbhathena/weather-dataset). Nama berkas dan label asli ditampilkan di bawah foto. **Contoh random** memilih dari 1.001 foto uji jika dataset lengkap tersedia di `data/dataset/` saat Flask dimulai. Instalasi tanpa dataset menggunakan 11 foto di `static/examples/`.
+Foto galeri berasal dari data uji [Weather Image Recognition](https://www.kaggle.com/datasets/jehanbhathena/weather-dataset). Nama berkas dan label asli ditampilkan di bawah foto pada versi Flask. **Contoh random** memilih dari 1.001 foto uji jika dataset lengkap tersedia di `data/dataset/` saat aplikasi dimulai. Demo Streamlit dan instalasi tanpa dataset menggunakan 11 foto di `aerosense/static/examples/`.
 
 Flask menerima foto dan memprosesnya di memori dengan TensorFlow/Keras. Skor softmax bersifat relatif terhadap 11 kelas. Foto di luar cakupan, seperti langit cerah tanpa fenomena yang terdaftar, tetap akan mendapat prediksi. Aplikasi mengklasifikasikan tampilan foto dan tidak mengukur kondisi atmosfer atau meramalkan cuaca.
 
@@ -123,15 +125,22 @@ Untuk Streamlit Community Cloud, pilih branch `main`, file `streamlit_app.py`, d
 3. Ekstrak `AeroSense-L2.zip` di direktori proyek untuk mengganti folder `models/` dan `results/` dengan hasil satu eksperimen yang sama. Mulai ulang Flask agar model baru dimuat.
 4. Periksa metrik baru sebelum memperbarui analisis. Perangkat dan versi pustaka dapat memengaruhi hasil.
 
-Untuk mereproduksi dari skrip Python, pasang dependensi dengan `python -m pip install -r requirements-train.txt`, ekstrak dataset ke `data/dataset/<kelas>/*.jpg`, lalu jalankan `python train.py` dan `python plot.py`.
+Untuk mereproduksi dari skrip Python, ekstrak dataset ke `data/dataset/<kelas>/*.jpg`, lalu jalankan perintah berikut dari direktori utama proyek.
+
+```sh
+python -m pip install -r training/requirements.txt
+python -m training.train
+python -m training.plot
+```
 
 ## Struktur proyek
 
 | Lokasi | Isi |
 |---|---|
 | `notebooks/AeroSense.ipynb` | Notebook mandiri untuk pelatihan dan evaluasi di Google Colab |
-| `app.py`, `requirements.txt` | Server Flask, pemuatan model dan prediksi |
-| `templates/`, `static/` | Tampilan HTML, CSS dan JavaScript |
-| `models/` | Dua model Keras, urutan kelas dan metrik yang digunakan Flask |
-| `networks.py`, `train.py`, `requirements-train.txt` | Arsitektur, persiapan data, pelatihan dan dependensi eksperimen |
-| `plot.py`, `results/` | Grafik, pembagian data, riwayat pelatihan dan evaluasi |
+| `app.py`, `streamlit_app.py` | Titik masuk Flask lokal dan demo Streamlit |
+| `aerosense/` | Logika prediksi bersama, tampilan Flask, dan foto galeri |
+| `requirements.txt` | Dependensi aplikasi Flask dan Streamlit |
+| `models/` | Dua model Keras, urutan kelas, dan metrik untuk kedua aplikasi |
+| `training/` | Arsitektur, pelatihan, pembuatan grafik, dan dependensi eksperimen |
+| `results/` | Grafik, pembagian data, riwayat pelatihan, dan evaluasi |

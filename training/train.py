@@ -9,7 +9,7 @@ import tensorflow as tf
 from PIL import Image, ImageOps
 from sklearn.metrics import classification_report, confusion_matrix, f1_score
 from sklearn.model_selection import train_test_split
-from networks import BACKBONES, build_head, combine
+from .networks import BACKBONES, build_head, combine
 
 ROOT = Path("data/dataset")
 OUT = Path("results")

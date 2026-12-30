@@ -6,7 +6,7 @@ import numpy as np
 import streamlit as st
 from PIL import Image, ImageOps
 
-from inference import PhotoError, gallery, metadata, predict_logits, prepare_photo, test_photos
+from aerosense.inference import PhotoError, gallery, metadata, predict_logits, prepare_photo, test_photos
 
 NAMES = {"mobilenet_v3_small": "MobileNetV3 Small", "efficientnet_b0": "EfficientNet-B0"}
 LABELS = {

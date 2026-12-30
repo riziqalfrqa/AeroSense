@@ -5,9 +5,15 @@ from io import BytesIO
 from flask import Flask, render_template, request, send_file
 from PIL import Image
 
-from inference import MAX_BYTES, PhotoError, gallery, metadata, model_names, predict_logits, prepare_photo, test_photos
+from aerosense.inference import (
+    ASSETS, MAX_BYTES, PhotoError, gallery, metadata, model_names, predict_logits,
+    prepare_photo, test_photos,
+)
 
-app = Flask(__name__)
+app = Flask(
+    __name__, static_folder=ASSETS / "static", template_folder=ASSETS / "templates",
+    static_url_path="/static",
+)
 app.config["MAX_CONTENT_LENGTH"] = MAX_BYTES
 
 
